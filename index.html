@@ -5,6 +5,7 @@
   Paper: M. Samek, "State Machine Modeling for the AI Era: The Linear
   Statechart Notation", 2026, https://doi.org/10.5281/zenodo.24519410
   https://github.com/QuantumLeaps/ai-statechart
+  Version 0.1.0, 2026-12-17 (see README.md, "Version history")
 -->
 <html>
 <head>
@@ -58,6 +59,8 @@
   #intro .links a.primary { background: #1a73e8; color: #fff; }
   #intro .links a:hover { background: #e8f0fe; }
   #intro .links a.primary:hover { background: #1557b0; }
+  #intro .links .ver { margin-left: auto; align-self: center; color: #888; font-size: 12px; border: none; padding: 3px 0; }
+  #intro .links .ver:hover { background: none; text-decoration: underline; }
   /* "Try it below": the call to action, made to stand out */
   #intro .try { margin: 8px 0 6px; padding: 8px 14px 8px 12px; background: #e8f0fe; border: 1px solid #c6dafc;
                 border-left: 5px solid #1a73e8; border-radius: 4px; color: #1f2d3d; display: inline-block; max-width: 1250px; }
@@ -125,6 +128,8 @@
   .diamond  { fill: #fff; stroke: #4a78c8; stroke-width: 1.2; pointer-events: none; }
   .lanehit  { stroke: transparent; stroke-width: 9; }
   .arrowhit { fill: transparent; cursor: grab; }
+  .dothit   { fill: transparent; }
+  .hollow   { fill: #fff; }
   .label, .tline, .tfill, .sline, .halo, .hmark, .htext, text.tr { pointer-events: none; }
   svg.focus .tr:not(.hot) { opacity: 0.15; }
   svg.focus .sline:not(.src) { opacity: 0.35; }
@@ -203,6 +208,7 @@
   <a class="primary" href="https://doi.org/10.5281/zenodo.24519410" target="_blank" title="M. Samek, State Machine Modeling for the AI Era: The Linear Statechart Notation (preprint, Zenodo)">Read the paper</a>
   <a href="https://github.com/QuantumLeaps/ai-statechart" target="_blank" title="Source code (MIT license); issues for feedback">GitHub</a>
   <a href="https://www.state-machine.com" target="_blank" title="Quantum Leaps: QP real-time frameworks and the QM modeling tool">state-machine.com</a>
+  <a class="ver" href="https://github.com/QuantumLeaps/ai-statechart#version-history" target="_blank" title="What changed in this version">demo version 0.1.0</a>
  </div>
  <div class="try">
   <b class="head">Try the interactive demo below:</b>
@@ -225,6 +231,8 @@
     <ul>
       <li><b>Click</b> a row to select it: a state lights its transitions; a transition lights the states it exits and the state it enters.</li>
       <li>Click a triangle or diamond to <b>fold</b>. <b>Level</b> buttons (keys <kbd>1</kbd>...<kbd>9</kbd>, <kbd>0</kbd> = all) show the machine down to that depth.</li>
+      <li>Folding never moves a lane. On a folded state's rail, a <b>hollow dot</b> marks transitions leaving from inside it, and a <b>hollow arrowhead</b> marks transitions entering a hidden substate.</li>
+      <li><b>Hover</b> a row to see its transition's name (<code>s1:B</code>: source state and trigger). Hover a lane to see where it goes and every transition that ends there (<code>-&gt; s211</code>, <code>s1:F</code>, <code>s11:G</code>).</li>
       <li><kbd>Up</kbd>/<kbd>Down</kbd> move between rows. <b>Actions</b> shows the action code (or its brief: a leading <code>// comment</code>).</li>
     </ul>
     <div class="rw-only">
@@ -247,7 +255,7 @@
     </ul>
     <h3>More</h3>
     <ul>
-      <li>The <a href="https://doi.org/10.5281/zenodo.24519410" target="_blank">paper</a> specifies the notation and the QModel file format.</li>
+      <li>The <a href="https://doi.org/10.5281/zenodo.24519410" target="_blank">paper</a> specifies the notation and the QModel file format. Folding in this version of the demo goes beyond version 1 of the paper: see the <a href="https://github.com/QuantumLeaps/ai-statechart#version-history" target="_blank">version history</a>.</li>
       <li>Questions and feedback: <a href="https://github.com/QuantumLeaps/ai-statechart/issues" target="_blank">GitHub issues</a>.</li>
     </ul>
  </div>
@@ -1070,6 +1078,21 @@ function hierarchy(info) {
   for (const s of info.states) if (!reach.has(s)) { orphans.add(s); tops.push(s); walk(s); }
   return { tops, childrenOf, orphans, kidsOf: (s) => childrenOf.get(s) || [] };
 }
+// The name of a transition (or entry/exit action) in tooltips: source state and
+// trigger, "s1:B". A choice segment is "s1:D[]", an initial transition "s1:init",
+// a history's default transition "s1:hist"; at the top of a statechart, "SM".
+function nameOf(n) {
+  const st = ownerState(n), sn = st ? attr(st, "name") : "SM";
+  if (n.tag === "initial") return sn + ":init";
+  if (n.tag === "history") return sn + ":hist";
+  if (n.tag === "entry" || n.tag === "exit") return sn + ":" + n.tag;
+  if (n.tag === "choice" || n.tag === "else") {
+    let t = n;
+    while (t && t.tag !== "tran") t = idx.parent.get(t);
+    return sn + ":" + (t ? attr(t, "trig") || "?" : "?") + "[]";
+  }
+  return sn + ":" + (attr(n, "trig") || "?");
+}
 function ownerState(n) {
   for (let p = n; p; p = idx.parent.get(p)) if (p.tag === "state") return p;
   return null;
@@ -1176,8 +1199,13 @@ const hasBranches = (n) => n.children.some((c) => c.tag === "choice" || c.tag ==
 // indentation, folding, selection and editing. Each class's statechart is a
 // section of the outline; lanes never cross sections, so one global lane
 // assignment serves all statecharts.
-function layoutModel() {
-  const rows = [];
+// Lanes never move under folding: they are assigned once, on the fully unfolded
+// model, and every folded view reuses that assignment (a reader remembers where
+// things are). Transitions hidden by folding are kept as "ghost" rows: they are not
+// drawn as rows, but their links still are, from or to the folded row that hides them.
+function layoutModel() { return layoutCore(folded, layoutCore(new Set(), null), false); }
+function layoutCore(fs, full, measure = full === null) {
+  const rows = [], ghosts = [];
   const push = (r) => { rows.push(r); return r; };
   const emitMachine = (info, base, scRow) => {
     const h = hierarchy(info);
@@ -1186,44 +1214,58 @@ function layoutModel() {
     info.visible = (s) => {
       let v = s;
       const seen = new Set([s]);
-      for (let p = supOf(s); p && !seen.has(p); p = supOf(p)) { seen.add(p); if (folded.has(K(p))) v = p; }
+      for (let p = supOf(s); p && !seen.has(p); p = supOf(p)) { seen.add(p); if (fs.has(K(p))) v = p; }
       return v;
     };
     for (const i of kids(info.sc, "initial")) push({ kind: "initial", el: i, depth: base, info });
-    const emitTran = (t, d, parentRow) => {
-      const r = push({ kind: t.tag === "tran" ? "tran" : "branch", el: t, depth: d, hasChoice: hasBranches(t), parentRow, info });
-      if (r.hasChoice && !folded.has(K(t))) {
-        for (const b of t.children) if (b.tag === "choice" || b.tag === "else") emitTran(b, d + 1, r);
+    // hb: the visible row that hides an element (a folded state, or the trigger
+    // row of a folded choice), or null when the element is visible itself
+    const emitTran = (t, d, parentRow, hb) => {
+      const r = { kind: t.tag === "tran" ? "tran" : "branch", el: t, depth: d, hasChoice: hasBranches(t), parentRow, info };
+      if (hb) { r.hb = hb; ghosts.push(r); } else push(r);
+      if (r.hasChoice) {
+        const hb2 = hb || (fs.has(K(t)) ? r : null);
+        for (const b of t.children) if (b.tag === "choice" || b.tag === "else") emitTran(b, d + 1, r, hb2);
       }
     };
     const emitted = new Set();
-    const emitState = (s, d, prow) => {
+    const emitState = (s, d, prow, hb) => {
       if (emitted.has(s)) return;
       emitted.add(s);
-      const r = push({ kind: "state", el: s, depth: d, orphan: h.orphans.has(s), info, tparent: prow });
-      if (folded.has(K(s))) return;
+      let r = null;
+      if (!hb) {
+        r = push({ kind: "state", el: s, depth: d, orphan: h.orphans.has(s), info, tparent: prow });
+        if (fs.has(K(s))) hb = r;
+      }
+      if (hb) {   // hidden contents: only their transitions matter, as ghosts
+        for (const i of kids(s, "initial")) ghosts.push({ kind: "initial", el: i, depth: d + 1, info, hb });
+        for (const x of kids(s, "history")) ghosts.push({ kind: "history", el: x, depth: d + 1, info, hb });
+        for (const t of kids(s, "tran")) emitTran(t, d + 1, null, hb);
+        for (const c of h.kidsOf(s)) emitState(c, d + 1, r, hb);
+        return;
+      }
       for (const t of ["entry", "exit"]) for (const b of kids(s, t)) push({ kind: t, el: b, depth: d + 1, info });
       for (const i of kids(s, "initial")) push({ kind: "initial", el: i, depth: d + 1, info });
       for (const x of kids(s, "history")) push({ kind: "history", el: x, depth: d + 1, info });
-      for (const t of kids(s, "tran")) emitTran(t, d + 1, null);
-      for (const c of h.kidsOf(s)) emitState(c, d + 1, r);
+      for (const t of kids(s, "tran")) emitTran(t, d + 1, null, null);
+      for (const c of h.kidsOf(s)) emitState(c, d + 1, r, null);
     };
-    h.tops.forEach((s) => emitState(s, base, scRow));
+    h.tops.forEach((s) => emitState(s, base, scRow, null));
   };
   const member = (m, d, prow) => push({ kind: m.tag, el: m, depth: d, tparent: prow });
   const emitClass = (c, d, prow) => {
     const info = idx.classes.find((i) => i.node === c);
     const r = push({ kind: "class", el: c, depth: d, tparent: prow });
-    if (folded.has(K(c))) return;
+    if (fs.has(K(c))) return;
     for (const m of c.children) if (m.tag === "attribute" || m.tag === "operation") member(m, d + 1, r);
     if (info && info.sc) {
       const sr = push({ kind: "statechart", el: info.sc, depth: d + 1, tparent: r });
-      if (!folded.has(K(info.sc))) emitMachine(info, d + 2, sr);
+      if (!fs.has(K(info.sc))) emitMachine(info, d + 2, sr);
     }
   };
   const emitPkg = (p, d, prow) => {
     const r = push({ kind: "package", el: p, depth: d, tparent: prow });
-    if (folded.has(K(p))) return;
+    if (fs.has(K(p))) return;
     for (const c of p.children) {
       if (c.tag === "attribute" || c.tag === "operation") member(c, d + 1, r);
       else if (c.tag === "class") emitClass(c, d + 1, r);
@@ -1248,7 +1290,7 @@ function layoutModel() {
     const ab = a !== null && !hideCode ? briefOf(a) : null;
     const act = hideCode ? "" : ab !== null ? " / " + ab : a !== null && showActions ? " / " + firstLine(a) : "";
     const actCls = ab !== null ? "label code brief" : "label code";
-    const dots = folded.has(K(r.el)) ? " ..." : "";
+    const dots = measure ? (r.kind === "state" ? " ..." : "") : fs.has(K(r.el)) ? " ..." : "";
     switch (r.kind) {
       case "package":    r.parts = [[attr(r.el, "name") + dots, "mname"], ["  package", "mdetail"]]; break;
       case "class":      r.parts = [[attr(r.el, "name") + dots, "mname"],
@@ -1302,43 +1344,70 @@ function layoutModel() {
 
   const stateRow = new Map(rows.filter((r) => r.kind === "state").map((r) => [r.el, r]));
   const links = [];
-  for (const r of rows) {
+  for (const r of [...rows, ...ghosts]) {
     if (!isTranRow(r) || r.hasChoice) continue;
     const tg = attr(r.el, "target");
-    if (tg === undefined) { r.internal = true; continue; }
+    if (tg === undefined) { if (!r.hb) r.internal = true; continue; }
     const info = r.info;
     const st = info.byName.get(tg);
     const tr = st && stateRow.get(info.visible(st));
-    if (!tr) { r.unresolved = true; continue; }
+    if (!tr) { if (!r.hb) r.unresolved = true; continue; }
+    if (r.hb && tr === r.hb) continue;   // both ends inside the same folded state: internal to the box
+    const src = r.hb || r;               // a hidden source departs from the row that hides it
     const via = attr(r.el, "via") === "history";
     const hist = via ? kids(st, "history")[0] : null;
-    links.push({ row: r, target: tr, targetName: tg, via, histType: hist ? attr(hist, "type") : null,
-                 lo: Math.min(r.index, tr.index), hi: Math.max(r.index, tr.index) });
+    links.push({ row: r, src, target: tr, targetEl: st, targetName: tg, via, histType: hist ? attr(hist, "type") : null,
+                 fromHidden: !!r.hb, intoHidden: tr.el !== st,
+                 lo: Math.min(src.index, tr.index), hi: Math.max(src.index, tr.index) });
   }
   // Shared lanes: all links that end at the same place (same target rail, or the
   // same H marker) form one "net" and share one lane, like traces joining at a pad.
+  // The net key is the real end point (target state, plain or history), not the
+  // row it is drawn on, so folding never merges nets.
   const nets = new Map();
   for (const L of links) {
-    const key = L.target.index + (L.via ? ":h" : "");
-    if (!nets.has(key)) nets.set(key, { members: [], lo: L.lo, hi: L.hi });
+    const key = uid(L.targetEl) + (L.via ? ":h" : "");
+    if (!nets.has(key)) nets.set(key, { key, members: [], lo: L.lo, hi: L.hi });
     const n = nets.get(key); n.members.push(L); n.lo = Math.min(n.lo, L.lo); n.hi = Math.max(n.hi, L.hi);
   }
   const netList = [...nets.values()];
-  netList.sort((a, b) => (a.hi - a.lo) - (b.hi - b.lo) || a.lo - b.lo);
-  const lanes = [];
+  const laneOf = new Map();
+  let nLanes;
+  if (!full) {
+    netList.sort((a, b) => (a.hi - a.lo) - (b.hi - b.lo) || a.lo - b.lo);
+    const lanes = [];
+    for (const N of netList) {
+      let k = lanes.findIndex((lane) => lane.every((o) => N.hi < o.lo || N.lo > o.hi));
+      if (k < 0) { k = lanes.length; lanes.push([]); }
+      lanes[k].push(N);
+      laneOf.set(N.key, k);
+    }
+    nLanes = lanes.length;
+  } else {
+    nLanes = full.nLanes;
+    for (const N of netList) {
+      let k = full.laneOf.get(N.key);
+      if (k === undefined) k = nLanes++;   // cannot happen; a safety net
+      laneOf.set(N.key, k);
+    }
+  }
+  for (const N of netList) for (const L of N.members) { L.lane = laneOf.get(N.key); L.net = N; }
+  // The tooltip of a lane (and of everything on it: dots, arrowhead) is the same
+  // anywhere along it and under any folding: its real target, then the names of
+  // all transitions that end there, from the unfolded model, in row order.
   for (const N of netList) {
-    let k = lanes.findIndex((lane) => lane.every((o) => N.hi < o.lo || N.lo > o.hi));
-    if (k < 0) { k = lanes.length; lanes.push([]); }
-    lanes[k].push(N);
-    for (const L of N.members) { L.lane = k; L.net = N; }
+    const F = full ? full.nets.get(N.key) || N : N;
+    const L0 = F.members[0];
+    N.tip = F.tip || ["-> " + L0.targetName + (L0.via ? (L0.histType === "deep" ? " (H*)" : " (H)") : ""),
+                      ...new Set(F.members.map((m) => nameOf(m.row.el)))].join("\n");
   }
   // lanes start right of the behavior rows; structure rows have no rails and may extend further
   const labelMax = Math.max(200, ...rows.filter((r) => r.info).map((r) => r.labelEnd + (r.internal || r.unresolved ? 40 : 0)));
-  const lane0 = labelMax + 24;
+  const lane0 = full ? Math.max(full.lane0, labelMax + 24) : labelMax + 24;
   for (const L of links) L.x = lane0 + L.lane * LANE_GAP;
-  const right = Math.max(lane0 + Math.max(lanes.length, 1) * LANE_GAP + 16,
+  const right = Math.max(lane0 + Math.max(nLanes, 1) * LANE_GAP + 16,
                          ...rows.map((r) => r.labelEnd + 24));
-  return { rows, links, right, height: MARGIN * 2 + rows.length * ROW + 10, lane0, stateRow };
+  return { rows, ghosts, links, nets, right, height: MARGIN * 2 + rows.length * ROW + 10, lane0, stateRow, laneOf, nLanes };
 }
 
 const NS = "http://www.w3.org/2000/svg";
@@ -1365,7 +1434,7 @@ function tagClass(r) {
 //  - structure rows (package, class, members, SM, files): no focus.
 function focusRow(n) {
   if (!n || !lastLayout) return null;
-  const r = lastLayout.rows.find((x) => x.el === n);
+  const r = lastLayout.rows.find((x) => x.el === n) || lastLayout.ghosts.find((x) => x.el === n);
   return r && (isTranRow(r) || ["state", "entry", "exit"].includes(r.kind)) ? r : null;
 }
 function applyFocus() {
@@ -1383,7 +1452,7 @@ function applyFocus() {
     // a state: its OWN transitions stay highlighted (initial, history, regular,
     // their choice segments), so the events it handles show at a glance
     const st = r.el.tag === "state" ? r.el : ownerState(r.el);
-    const parts = lastLayout.rows.filter((x) => isTranRow(x) && ownerState(x.el) === st).map((x) => `.t-${uid(x.el)}`);
+    const parts = [...lastLayout.rows, ...lastLayout.ghosts].filter((x) => isTranRow(x) && ownerState(x.el) === st).map((x) => `.t-${uid(x.el)}`);
     if (parts.length) svg.querySelectorAll(parts.join(",")).forEach((e) => e.classList.add("hot"));
   }
   for (let s = r.el.tag === "state" ? r.el : ownerState(r.el), g = 0; s && g < 100; ++g) {
@@ -1424,10 +1493,7 @@ function renderDiagram() {
                              class: "rowhit" + (r.el === selNode ? " rowsel" : "") }, gRows);
     hit.addEventListener("mouseenter", () => hoverOn(k));
     hit.addEventListener("click", () => { select(k); $("diagram").focus(); });
-    const tip = r.kind === "entry" || r.kind === "exit" ? r.el.lines.join("\n")
-              : [r.el.tag === "choice" ? "[" + (blockText(r.el, "guard") || "") + "]" : null, blockText(r.el, "action")]
-                  .filter((x) => x).join("\n/ ");
-    if (tip) el("title", {}, hit).textContent = tip;
+    if (isTranRow(r) || r.kind === "entry" || r.kind === "exit") el("title", {}, hit).textContent = nameOf(r.el);
     const tc = tagClass(r) + (r.el === selNode ? " selt" : "");
 
     if (["package", "class", "statechart", "attribute", "operation", "file"].includes(r.kind)) {
@@ -1500,7 +1566,6 @@ function renderDiagram() {
                         : `M${r.x - 1},${r.y - 3} L${r.x + 9},${r.y - 3} L${r.x + 4},${r.y + 3} z`;
         const f = el("path", { d: tri, class: "fold" }, gTop);
         f.addEventListener("click", (ev) => { ev.stopPropagation(); toggle(k); });
-        el("title", {}, f).textContent = "Click to fold or unfold the choice";
       }
       if (folded.has(k) || !L.rows.some((x) => x.parentRow === r)) {
         el("text", { x: r.labelEnd + 8, y: r.y + 4.5, class: "label code" }, gTop).textContent = "...";
@@ -1513,7 +1578,7 @@ function renderDiagram() {
       if (r.kind === "tran" || r.kind === "branch") {
         // a dangling end: drag it onto a state line to attach it there
         const eh = el("circle", { cx: startX + 28, cy: r.y, r: 9, class: "arrowhit" }, gTop);
-        el("title", {}, eh).textContent = "Dangling end: drag onto a state line to attach it, or press c for a choice segment";
+        el("title", {}, eh).textContent = nameOf(r.el);
         eh.addEventListener("pointerdown", (ev) => startDrag(ev, { row: r, x: startX + 28, dangling: true }));
       }
     }
@@ -1543,38 +1608,69 @@ function renderDiagram() {
     }
   }
 
+  // Folding: a link whose source is hidden departs from the row that hides it,
+  // marked with a hollow dot; a link whose target is hidden ends on the folded
+  // rail with a hollow arrowhead. Hollow always means "the real end is hidden".
+  const departures = new Map();
   for (const k of L.links) {
-    const r = k.row, ty = k.target.y, dir = ty > r.y ? 1 : -1, tc = tagClass(r) + (r.el === selNode ? " selt" : "");
-    el("line", { x1: r.labelEnd + 6, y1: r.y, x2: k.x, y2: r.y, class: "tline " + tc }, gLines);
-    el("line", { x1: k.x, y1: r.y + dir * 6, x2: k.x, y2: ty - dir * 9, class: "halo " + tc }, gLanes);
-    if (k.via) {
+    const r = k.row, s = k.src, ty = k.target.y, dir = ty > s.y ? 1 : -1, tc = tagClass(r) + (r.el === selNode ? " selt" : "");
+    if (!k.fromHidden) {
+      el("line", { x1: s.labelEnd + 6, y1: s.y, x2: k.x, y2: s.y, class: "tline " + tc }, gLines);
+    } else {
+      const key = k.net.key + "@" + s.index;
+      if (!departures.has(key)) departures.set(key, []);
+      departures.get(key).push(k);
+      // from a folded choice: past its "..."; from a folded state: its rail is already there
+      if (s.kind !== "state") el("line", { x1: s.labelEnd + 26, y1: s.y, x2: k.x, y2: s.y, class: "tline " + tc }, gLines);
+    }
+    el("line", { x1: k.x, y1: s.y + dir * 6, x2: k.x, y2: ty - dir * 11, class: "halo " + tc }, gLanes);
+    if (k.intoHidden) {
+      el("line", { x1: k.x, y1: s.y, x2: k.x, y2: ty - dir * 10, class: "tline " + tc }, gLanes);
+      el("path", { d: `M${k.x - 5},${ty - dir * 10} L${k.x + 5},${ty - dir * 10} L${k.x},${ty - dir * 1} z`, class: "tline hollow " + tc }, gLanes);
+    } else if (k.via) {
       // into history: the arrow goes INTO the target's H / H* marker, which sits on the state line
-      const R = 6.5, tip = ty - dir * R, base = tip - dir * 7;
-      el("line", { x1: k.x, y1: r.y, x2: k.x, y2: base, class: "tline " + tc }, gLanes);
-      el("path", { d: `M${k.x - 4},${base} L${k.x + 4},${base} L${k.x},${tip} z`, class: "tfill " + tc }, gLanes);
+      const R = 6.5, tip = ty - dir * R, base = tip - dir * 9;
+      el("line", { x1: k.x, y1: s.y, x2: k.x, y2: base, class: "tline " + tc }, gLanes);
+      el("path", { d: `M${k.x - 5},${base} L${k.x + 5},${base} L${k.x},${tip} z`, class: "tfill " + tc }, gLanes);
       el("circle", { cx: k.x, cy: ty, r: R, class: "hmark " + tc }, gLanes);
       el("text", { x: k.x, y: ty + 3, class: "htext " + tc }, gLanes).textContent =
         k.histType === "deep" ? "H*" : k.histType === "shallow" ? "H" : "?";
     } else {
-      el("line", { x1: k.x, y1: r.y, x2: k.x, y2: ty - dir * 7, class: "tline " + tc }, gLanes);
-      el("path", { d: `M${k.x - 4},${ty - dir * 8} L${k.x + 4},${ty - dir * 8} L${k.x},${ty - dir * 1} z`, class: "tfill " + tc }, gLanes);
+      el("line", { x1: k.x, y1: s.y, x2: k.x, y2: ty - dir * 9, class: "tline " + tc }, gLanes);
+      el("path", { d: `M${k.x - 5},${ty - dir * 10} L${k.x + 5},${ty - dir * 10} L${k.x},${ty - dir * 1} z`, class: "tfill " + tc }, gLanes);
     }
-    const lh = el("line", { x1: k.x, y1: r.y, x2: k.x, y2: ty, class: "lanehit" }, gLanes);
+    const lh = el("line", { x1: k.x, y1: s.y, x2: k.x, y2: ty, class: "lanehit" }, gLanes);
+    el("title", {}, lh).textContent = k.net.tip;
     lh.addEventListener("mouseenter", () => hoverOn(K(r.el)));
     lh.addEventListener("click", () => select(K(r.el)));
-    // drag the arrowhead onto another state line to retarget
-    const ah = el("circle", { cx: k.x, cy: k.via ? ty - dir * 10 : ty - dir * 4, r: 8, class: "arrowhit" }, gLanes);
-    el("title", {}, ah).textContent = "Drag onto another state line to change the target; drop anywhere else to make it internal (or press i)";
-    ah.addEventListener("pointerdown", (ev) => startDrag(ev, k));
+    const ay = k.via && !k.intoHidden ? ty - dir * 12 : ty - dir * 5;
+    if (!k.fromHidden) {
+      // drag the arrowhead onto another state line to retarget
+      const ah = el("circle", { cx: k.x, cy: ay, r: 8, class: "arrowhit" }, gLanes);
+      el("title", {}, ah).textContent = k.net.tip;
+      ah.addEventListener("pointerdown", (ev) => startDrag(ev, k));
+    } else {
+      el("title", {}, el("circle", { cx: k.x, cy: ay, r: 8, class: "dothit" }, gLanes)).textContent = k.net.tip;
+    }
+  }
+  // one hollow dot per lane and hiding row
+  for (const ks of departures.values()) {
+    const k = ks[0], s = k.src;
+    const cls = [...new Set(ks.map((m) => tagClass(m.row)))].join(" ");
+    el("circle", { cx: k.x, cy: s.y, r: 3.5, class: "ddot tline hollow " + cls }, gTop);
+    const hit = el("circle", { cx: k.x, cy: s.y, r: 8, class: "dothit" }, gTop);
+    el("title", {}, hit).textContent = k.net.tip;
+    hit.addEventListener("mouseenter", () => hoverOn(K(ks.length === 1 ? k.row.el : s.el)));
+    hit.addEventListener("click", () => select(K(ks.length === 1 ? k.row.el : s.el)));
   }
   // Shared lanes: a junction dot where a link joins its net's lane in the middle (a T),
   // not where the lane turns (a corner at the net's first or last row)
   for (const k of L.links) {
-    const N = k.net, r = k.row;
-    if (!N || N.members.length < 2) continue;
-    const lo = Math.min(...N.members.map((m) => Math.min(m.row.y, m.target.y)));
-    const hi = Math.max(...N.members.map((m) => Math.max(m.row.y, m.target.y)));
-    if (r.y > lo && r.y < hi) el("circle", { cx: k.x, cy: r.y, r: 3, class: "jdot tfill " + tagClass(r) }, gTop);
+    const N = k.net, s = k.src;
+    if (!N || N.members.length < 2 || k.fromHidden) continue;
+    const lo = Math.min(...N.members.map((m) => Math.min(m.src.y, m.target.y)));
+    const hi = Math.max(...N.members.map((m) => Math.max(m.src.y, m.target.y)));
+    if (s.y > lo && s.y < hi) el("circle", { cx: k.x, cy: s.y, r: 3, class: "jdot tfill " + tagClass(k.row) }, gTop);
   }
   applyFocus();
 }
@@ -2004,7 +2100,8 @@ $("undoBtn").onclick = undo;
 $("redoBtn").onclick = redo;
 // Outline levels, instead of "Fold all" / "Unfold all".
 // The level of a row is its indentation within its statechart: top-level
-// states are level 1, everything a state owns (entry, exit, transitions) and
+// states are level 0 (a view of only the top-level states is rarely useful, so
+// it is not offered), everything a state owns (entry, exit, transitions) and
 // its substates are one level deeper, and choice segments one level deeper than
 // their trigger. "Level N" shows the rows down to level N: every state or choice
 // at level >= N that has anything inside it is folded, the rest unfolded.
@@ -2031,7 +2128,7 @@ function foldables() {
       walkChoices(s, lv + 1);
       h.kidsOf(s).forEach((c) => walkState(c, lv + 1));
     };
-    h.tops.forEach((s) => walkState(s, 1));
+    h.tops.forEach((s) => walkState(s, 0));
   }
   return out;
 }

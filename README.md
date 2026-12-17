@@ -22,7 +22,7 @@ Interactive demonstration of the Linear Statechart Notation, designed for **coll
 - A state is a row with its name and a horizontal line, its *rail*. Nesting is shown by indentation.
 - Everything a state does is listed under its name: entry and exit actions, initial transition, history, and every transition it handles.
 - Every transition leaves its row, runs up or down in a vertical lane, and ends with an arrowhead on the rail of its target state. Transitions to the same state share one lane, like wires in a schematic.
-- Composite states fold and unfold like code blocks in an editor.
+- Composite states fold and unfold like code blocks in an editor. Folding never moves a lane: a folded state's rail shows a hollow dot where a transition leaves from inside it, and a hollow arrowhead where a transition enters one of its hidden substates.
 - The drawing is computed from the model by fixed rules, so it changes only where the model changes, and a model written or edited by an AI assistant can be drawn immediately.
 
 <p align="center"><a href="https://youtu.be/eAPwT5HY15Y?si=t0qHMD-pr2Crl4Ta" title="Linear Statechart Notation video"><img src="img/vid_ai-statechartl.webp" alt="Linear Statechart Notation video"/></a></p>
@@ -55,7 +55,29 @@ The demo page has a **Quick guide** with all the details. On phones, the demo is
 
 # Status
 
-This is the first public version (November 2026): the reference implementation described in the [paper](https://doi.org/10.5281/zenodo.24519410). Coming next: a guided tour of the paper's figures, and support for trying the notation with your own AI assistant. Feedback is welcome (see below).
+This is the reference implementation of the notation described in the [paper](https://doi.org/10.5281/zenodo.24519410). Version 0.1.0 refines folding beyond version 1 of the paper (see below), in response to feedback from people who tried the demo. Coming next: a guided tour of the paper's figures, and support for trying the notation with your own AI assistant. Feedback is welcome (see below).
+
+# Version history
+
+## 0.1.0 (2026-12-17): folding that keeps the drawing stable
+
+Feedback from the first users: folding a state hid every transition leaving from inside it, so a folded state looked like a dead end, and the lanes jumped around on every fold. Folding now works as follows:
+
+1. **Lanes never move.** Lanes are assigned once, on the fully unfolded model, and every folded view keeps them in place, so a reader can rely on where things are. (Version 1 of the paper reassigned the lanes after every fold.)
+2. **Transitions out of a folded state are drawn.** A transition from inside a folded state leaves from that state's rail, marked with a **hollow dot**. (In version 1 of the paper, such transitions were not drawn.) The transitions of a folded choice leave from its trigger row in the same way.
+3. **Transitions into hidden substates are marked.** A transition whose target is hidden inside a folded state ends on that state's rail with a **hollow arrowhead**; a transition to the folded state itself keeps its solid arrowhead. Hollow always means "the real end is hidden".
+4. A transition with both ends inside the same folded state is not drawn.
+5. **Outline levels start at the first useful one.** The view of the top-level states alone is rarely useful and is no longer offered: Level 1 now shows the top-level states with their contents and direct substates (the former Level 2), and so on.
+6. **Simpler tooltips.** A row shows the name of its transition: the source state and trigger, such as `s1:B` (`s1:D[]` for a choice segment, `s1:init`, `s1:hist`). A lane shows its real target and every transition that ends there, such as `-> s211`, `s1:F`, `s11:G`. A lane's tooltip is the same anywhere along it and under any folding. Tooltips no longer show actions or guard code.
+7. Slightly larger arrowheads.
+
+## 0.0.2 (2026-11-25)
+
+Editing in the drawing (move, delete), intro and quick guide on the demo page, link previews.
+
+## 0.0.1 (2026-11-24)
+
+First public version, published with version 1 of the paper.
 
 # Licensing
 The code is [licensed](LICENSE) under the MIT open source license. The notation itself is disclosed as prior art in the paper and is free for anyone to use.

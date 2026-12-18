@@ -222,6 +222,32 @@ function moveState(text, cls, stateName, dir) {
 }
 
 /**
+ * Add a new state named `name`. With `after`, the new state becomes the next
+ * sibling of that state (same superstate), placed right after its subtree;
+ * without, it becomes the last top-level state. One edit: the inserted lines.
+ */
+function addState(text, cls, name, after) {
+    const L = locate(text, cls);
+    if (!NAME.test(name)) throw new Error('not a name: ' + name);
+    if (L.states.some((s) => attr(s, 'name') === name)) throw new Error('a state ' + name + ' already exists');
+    const lines = text.replace(/\r\n?/g, '\n').split('\n');
+    let sup, end;
+    if (after !== undefined) {
+        const s = L.state(after);
+        end = subtreeBlock(stateTree(L, s).subtree(s), lines, after).end;
+        sup = attr(s, 'super');
+    } else {
+        const m = L.machines[0];
+        if (!m) throw new Error('no statechart in ' + (cls || 'this class'));
+        const st = kids(m, 'state'), ini = kids(m, 'initial');
+        end = st.length ? st[st.length - 1].endLine : ini.length ? ini[ini.length - 1].endLine : m.tagEndLine;
+    }
+    const n = { tag: 'state', attrs: [['name', name]].concat(sup !== undefined ? [['super', sup]] : []),
+                children: [], lines: null };
+    return [{ line: end + 1, del: 0, ins: writeNode(n) }];
+}
+
+/**
  * Delete a state with all its substates. Transitions and choice segments
  * elsewhere that went into the deleted states become internal (their ends
  * dangle). An initial transition of a superstate that went there is deleted,
@@ -565,7 +591,7 @@ function connect(text, line, target, via) {
 /** Number of lines an edit list changes (replaced + inserted + deleted). */
 const linesTouched = (edits) => edits.reduce((n, e) => n + Math.max(e.del, e.ins.length), 0);
 
-const api = { renameState, setTarget, addTran, deleteTran, setBlock, reparent, outdent,
+const api = { renameState, setTarget, addTran, addState, deleteTran, setBlock, reparent, outdent,
               setAttribute, addBranch, deleteBranch, moveBranch, setGuard, setHistory, connect,
               deleteBlock, moveTran, moveState, deleteState,
               apply, linesTouched };

@@ -5,7 +5,7 @@
   Paper: M. Samek, "State Machine Modeling for the AI Era: The Linear
   Statechart Notation", 2026, https://doi.org/10.5281/zenodo.24519410
   https://github.com/QuantumLeaps/ai-statechart
-  Version 0.1.0, 2026-12-17 (see README.md, "Version history")
+  Version 0.1.1, 2026-12-18 (see README.md, "Version history")
 -->
 <html>
 <head>
@@ -97,7 +97,11 @@
   #status { color: #555; margin-left: auto; flex: 1 1 0; min-width: 0; overflow: hidden;
             text-overflow: ellipsis; text-align: right; }
   #status.err { color: #b00020; }
-  #prompt input { font: 12px Consolas, monospace; width: 240px; }
+  #prompt input { font: 12px Consolas, monospace; width: 260px; }
+  #prompt input::placeholder { color: #aaa; font-style: italic; }
+  #pHint { color: #888; font-size: 11px; }
+  #pErr { color: #b00020; font-size: 12px; white-space: normal; }
+  #pErr:not(:empty) + * { display: none; }
   #main { flex: 1; display: flex; min-height: 0; }
 
   /* ---- column 2: linear statechart ---- */
@@ -206,16 +210,17 @@
  <p>Conventional statechart diagrams tie the behavior to <b>geometry</b>: every box position and arrow route is stored with the model. For an AI that reads and writes models as text, that geometry is noise; for people, it is the essence. The Linear Statechart Notation keeps the drawing and removes the free geometry.</p>
  <div class="links">
   <a class="primary" href="https://doi.org/10.5281/zenodo.24519410" target="_blank" title="M. Samek, State Machine Modeling for the AI Era: The Linear Statechart Notation (preprint, Zenodo)">Read the paper</a>
+  <a href="https://www.state-machine.com/state-machine-modeling-for-the-ai-era/" target="_blank" title="Blog post: why the notation, how it works, with a short video and the latest updates">Blog post</a>
   <a href="https://github.com/QuantumLeaps/ai-statechart" target="_blank" title="Source code (MIT license); issues for feedback">GitHub</a>
   <a href="https://www.state-machine.com" target="_blank" title="Quantum Leaps: QP real-time frameworks and the QM modeling tool">state-machine.com</a>
-  <a class="ver" href="https://github.com/QuantumLeaps/ai-statechart#version-history" target="_blank" title="What changed in this version">demo version 0.1.0</a>
+  <a class="ver" href="https://github.com/QuantumLeaps/ai-statechart#version-history" target="_blank" title="What changed in this version">demo version 0.1.1</a>
  </div>
  <div class="try">
   <b class="head">Try the interactive demo below:</b>
   <ul>
    <li>Pick a model from the drop-down box (the toaster oven, the PELICAN crossing, or a test model with every kind of transition), or open your own <code>.qmodel</code> file.</li>
    <li>Hover over the drawing: each state or transition lights up, together with its lines in the XML, so you can see exactly which text produces which part of the drawing.</li>
-   <li>Click an element in the drawing or in the XML, and the other view follows; a selected transition lights the states it exits and the state it enters.<span class="rw-only"> Then move it (Up/Down), delete it, or edit the XML: the drawing redraws instantly, and Undo takes back any step.</span></li>
+   <li>Click an element in the drawing or in the XML, and the other view follows; a selected transition lights the states it exits and the state it enters.<span class="rw-only"> Add states and transitions (<b>+ State</b>, <b>+ Transition</b>), move them (Up/Down), delete them, or edit the XML: the drawing redraws instantly, and Undo takes back any step.</span></li>
    <li>Open the <a href="#" id="guideLink" title="Show or hide the quick guide">Quick guide</a> for folding, outline levels, keyboard shortcuts, and all the ways to edit in the drawing.</li>
   </ul>
   <span class="ro-only"><i>On a phone the demo is read-only; open this page in a desktop browser to edit models.</i></span>
@@ -240,7 +245,8 @@
     <ul>
       <li><b>Up</b>/<b>Down</b> buttons (<kbd>Alt+Up</kbd>/<kbd>Alt+Down</kbd>): move a state among its siblings, a transition within its state, a choice segment among its siblings.</li>
       <li><b>Delete</b> (<kbd>Del</kbd>): delete a state with its substates (transitions into it become internal), a transition, a choice segment, an entry/exit action or a history.</li>
-      <li><kbd>F2</kbd> rename a state or trigger, or edit a guard. <kbd>t</kbd> new transition. <kbd>Tab</kbd>/<kbd>Shift+Tab</kbd> move a state under its previous sibling / out of its superstate.</li>
+      <li><b>+ State</b> (<kbd>s</kbd>): add a state right after the selected one (then <kbd>Tab</kbd> to nest it); with nothing selected, a top-level state. <b>+ Transition</b> (<kbd>t</kbd>): add a transition to the selected state, e.g. <code>TIMEOUT -&gt; off</code>, or just <code>TIMEOUT</code> for an internal one.</li>
+      <li><kbd>F2</kbd> rename a state or trigger, or edit a guard. <kbd>Tab</kbd>/<kbd>Shift+Tab</kbd> move a state under its previous sibling / out of its superstate.</li>
       <li><b>Drag an arrowhead</b> onto another state's rail to retarget it; drop it elsewhere (or <kbd>i</kbd>) to make it internal. Drag a square end onto a rail to attach it.</li>
       <li><kbd>c</kbd> adds a choice segment to a square end (a guard, or <code>else</code>).</li>
       <li><kbd>Shift+H</kbd> cycles a state's history (none, shallow, deep); drop an arrowhead on an H row, or press <kbd>h</kbd>, to enter through history.</li>
@@ -276,6 +282,8 @@
   <span class="rw-only"><button id="undoBtn" title="Undo (Ctrl+Z)">Undo</button><button id="redoBtn" title="Redo (Ctrl+Y)">Redo</button></span>
   <span class="sep rw-only"></span>
   <span id="editBtns" class="rw-only">
+    <button id="addStateBtn" title="New state (s)">+ State</button>
+    <button id="addTranBtn" disabled title="New transition (t): select a state first">+ Transition</button>
     <button id="upBtn" disabled>&uarr; Up</button>
     <button id="downBtn" disabled>&darr; Down</button>
     <button id="delBtn" disabled>&times; Delete</button>
@@ -286,7 +294,7 @@
   <span id="levels" title="Show the statecharts down to this outline level (keys 1-9; 0 = all). Packages and classes are not affected."></span>
   <span class="sep"></span>
   <label><input type="checkbox" id="showXml"> Show XML</label>
-  <span id="prompt" hidden><span id="pLabel"></span> <input id="pInput"></span>
+  <span id="prompt" hidden><span id="pLabel"></span> <input id="pInput"> <span id="pHint">Enter = OK, Esc = cancel</span><span id="pErr"></span></span>
   <span id="status"></span>
  </div>
 </div>
@@ -1877,7 +1885,9 @@ let promptDone = null;
 function ask(label, value, placeholder, done) {
   $("pLabel").textContent = label;
   $("pInput").value = value;
-  $("pInput").placeholder = placeholder + "  (Enter / Esc)";
+  $("pInput").placeholder = placeholder;
+  $("pErr").textContent = "";
+  $("pHint").hidden = false;
   $("prompt").hidden = false;
   promptDone = done;
   $("pInput").focus(); $("pInput").select();
@@ -1886,17 +1896,53 @@ $("pInput").addEventListener("keydown", (ev) => {
   ev.stopPropagation();
   if (ev.key === "Escape") { $("prompt").hidden = true; $("diagram").focus(); return; }
   if (ev.key !== "Enter") return;
-  if (promptDone(ev.target.value) !== false) { $("prompt").hidden = true; $("diagram").focus(); }
+  if (promptDone(ev.target.value) !== false) { $("prompt").hidden = true; $("diagram").focus(); return; }
+  // an error keeps the input open with the text typed so far; the message goes next to it
+  $("pHint").hidden = true;
+  $("pErr").textContent = $("status").className === "err" ? $("status").textContent : "";
 });
+$("pInput").addEventListener("input", () => { $("pErr").textContent = ""; $("pHint").hidden = false; });
 function openNewTran() {
   const s = node(sel);
   const st = s && (s.tag === "state" ? s : ownerState(s));
   if (!st) { status("Select a state first.", true); return; }
   const name = attr(st, "name");
-  ask(`New transition in ${name}:`, "", "TRIG -> target, or TRIG (internal)", (v) => {
+  const cn = clsName(st);
+  ask(`New transition in ${name}:`, "", "e.g. TIMEOUT -> off, or TIMEOUT (internal)", (v) => {
     const m = /^\s*([A-Za-z_][\w]*(?:\s*,\s*[A-Za-z_]\w*)*)\s*(?:->\s*([A-Za-z_]\w*))?\s*$/.exec(v);
-    if (!m) { status('Write "TRIG -> target", "A, B -> target", or "TRIG" for an internal transition.', true); return false; }
-    gesture(`new transition ${m[1]} in ${name}`, (t) => OPS.addTran(t, clsName(st), name, m[1], m[2]));
+    if (!m) { status(v.trim() ? 'Write "TRIG -> target", "A, B -> target", or "TRIG" for an internal transition.'
+                              : 'Type a trigger and a target, e.g. TIMEOUT -> off.', true); return false; }
+    if (!gesture(`new transition ${m[1]} in ${name}`, (t) => OPS.addTran(t, cn, name, m[1], m[2]))) return false;
+    // select the new transition: the last one with this trigger in the state
+    const s2 = stateByName(cn, name);
+    const tr = s2 && kids(s2, "tran").filter((x) => attr(x, "trig") === m[1]).pop();
+    if (tr) select(K(tr));
+  });
+}
+function stateByName(cn, name) {
+  const info = idx && idx.classes.find((c) => c.name === cn);
+  return info ? info.byName.get(name) : undefined;
+}
+// a new state: the next sibling of the selected state (Tab then moves it under
+// its previous sibling), or the last top-level state when no state is selected
+function openNewState() {
+  const n = node(sel);
+  const st = n && (n.tag === "state" ? n : ownerState(n));
+  const info = (n && infoOf(n)) || idx.classes.find((c) => c.sc);
+  if (!info || !info.sc) { status("This model has no statechart to add a state to.", true); return; }
+  const cn = info.name, after = st ? attr(st, "name") : undefined;
+  const where = st ? (attr(st, "super") ? `in ${attr(st, "super")}, after ${after}` : `at the top level, after ${after}`)
+                   : "at the top level";
+  ask(`New state ${where}:`, "", "e.g. idle", (v) => {
+    const name = v.trim();
+    if (!/^[A-Za-z_]\w*$/.test(name)) {
+      status(name ? `"${name}" is not a valid name: use letters, digits and _, e.g. idle or carsGreen.` : "Type a name for the new state.", true);
+      return false;
+    }
+    if (!gesture(`new state ${name}`, (t) => OPS.addState(t, cn, name, after))) return false;
+    const s2 = stateByName(cn, name);
+    if (s2) select(K(s2));
+    status(`New state ${name}: press t to add its transitions, Tab to move it under the state above, F2 to rename.`);
   });
 }
 // QM drawing order: a choice segment attaches to a dangling end
@@ -1989,6 +2035,10 @@ function runEdit(what) {
 }
 function updateEditButtons() {
   const n = node(sel);
+  const st = n && (n.tag === "state" ? n : ownerState(n));
+  $("addTranBtn").disabled = !st;
+  $("addTranBtn").title = st ? `New transition in ${attr(st, "name")} (t)` : "New transition (t): select a state first";
+  $("addStateBtn").title = st ? `New state after ${attr(st, "name")} (s)` : "New top-level state (s)";
   for (const [id, what, name, key] of [["upBtn", -1, "Move up", "Alt+Up"],
                                        ["downBtn", 1, "Move down", "Alt+Down"],
                                        ["delBtn", "del", "Delete", "Del"]]) {
@@ -1997,6 +2047,8 @@ function updateEditButtons() {
     b.title = why ? `${name} (${key}): ${why}` : `${plan.label} (${key})`;
   }
 }
+$("addStateBtn").onclick = () => openNewState();
+$("addTranBtn").onclick = () => openNewTran();
 $("upBtn").onclick = () => { runEdit(-1); $("diagram").focus(); };
 $("downBtn").onclick = () => { runEdit(1); $("diagram").focus(); };
 $("delBtn").onclick = () => { runEdit("del"); $("diagram").focus(); };
@@ -2045,6 +2097,7 @@ document.addEventListener("keydown", (ev) => {
       runEdit("del");
       break;
     case "t": case "T": ev.preventDefault(); openNewTran(); break;
+    case "s": case "S": ev.preventDefault(); openNewState(); break;
     case "h": {                                   // enter the target through its history, or not
       ev.preventDefault();
       if (!n || !["tran", "choice", "else"].includes(n.tag) || attr(n, "target") === undefined) {

@@ -34,7 +34,7 @@ In the [demo](https://www.state-machine.com/ai-statechart) you can:
 
 1. pick an example model (toaster, PELICAN or QHsmTst), or open any `.qmodel` file, such as the other models in `models/` or your own;
 2. fold states, switch outline levels, and hover over or select states and transitions (the drawing and the XML highlight each other);
-3. edit in the drawing (move states, transitions and choice segments up or down, delete them, rename, retarget arrows) or edit the XML text: the drawing follows every edit, and one Undo/Redo covers both.
+3. edit in the drawing (add states and transitions with **+ State** and **+ Transition**, move states, transitions and choice segments up or down, delete them, rename, retarget arrows) or edit the XML text: the drawing follows every edit, and one Undo/Redo covers both.
 
 The demo page has a **Quick guide** with all the details. On phones, the demo is read-only.
 
@@ -58,6 +58,14 @@ The demo page has a **Quick guide** with all the details. On phones, the demo is
 This is the reference implementation of the notation described in the [paper](https://doi.org/10.5281/zenodo.24519410). Version 0.1.0 refines folding beyond version 1 of the paper (see below), in response to feedback from people who tried the demo. Coming next: a guided tour of the paper's figures, and support for trying the notation with your own AI assistant. Feedback is welcome (see below).
 
 # Version history
+
+## 0.1.1 (2026-12-18): adding states and transitions
+
+Users thought the models could not be edited, because nothing on the toolbar added anything. Now:
+
+1. **+ State** (key `s`) adds a state right after the selected one, as its next sibling; `Tab` then moves it under the state above it. With nothing selected, it adds a top-level state. (Before, a state could only be added in the XML.)
+2. **+ Transition** (key `t`, previously the only way) adds a transition to the selected state: type `TIMEOUT -> off`, `A, B -> off`, or just `TIMEOUT` for an internal transition. The new state or transition is selected right away.
+3. The input shows an example instead of a format that looked like a filled-in value. On an error, it stays open with the text typed so far and shows the full message next to it.
 
 ## 0.1.0 (2026-12-17): folding that keeps the drawing stable
 
